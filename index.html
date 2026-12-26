@@ -44,12 +44,17 @@ $('src').textContent=`${ref.source} · précision ${pos.precision} m${ref.sens?'
 if(seg)seg.trace.push({...pos,...ref});if(map){me.setLatLng([p[1],p[0]]);map.setView([p[1],p[0]],Math.max(map.getZoom(),15))}}
 const tx=(m,f)=>new Promise((ok,ko)=>{const t=db.transaction('d',m),r=f(t.objectStore('d'));t.oncomplete=()=>ok(r.result);t.onabort=()=>ko(t.error)});
 const all=()=>tx('readonly',s=>s.getAll()),put=o=>tx('readwrite',s=>s.put(o));
+const cv=document.createElement('canvas'),g=cv.getContext('2d');let out,draw;
+function paint(){const v=$('v'),w=v.videoWidth,h=v.videoHeight;if(!w)return;if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}g.drawImage(v,0,0,w,h);
+const f=Math.round(Math.min(w,h)/28);g.font='600 '+f+'px system-ui';g.fillStyle='rgba(0,0,0,.6)';g.fillRect(0,h-f*3,w,f*3);g.fillStyle='#fff';
+const lieu=ref.route?(ref.dept?ref.dept+' ':'IGN ')+ref.route+(ref.pr!=null?'  PR '+ref.pr+' + '+ref.abs+' m':'')+(ref.sens?'  sens '+ref.sens:''):'Référencement routier indisponible';
+g.fillText(lieu,f/2,h-f*1.7,w-f);g.fillText(new Date().toLocaleString('fr')+(pos?'  '+pos.lat.toFixed(5)+', '+pos.lon.toFixed(5):''),f/2,h-f*.5,w-f)}
 function chunk(){const s=seg={id:'VID_'+new Date().toISOString().replace(/\D/g,'').slice(0,14),type:'video',date:new Date().toISOString(),trace:pos?[{...pos,...ref}]:[]},d=[];
-const r=rec=new MediaRecorder(stream,{videoBitsPerSecond:2500000});r.ondataavailable=e=>d.push(e.data);
+const r=rec=new MediaRecorder(out,{videoBitsPerSecond:2500000});r.ondataavailable=e=>d.push(e.data);
 r.onstop=async()=>{s.blob=new Blob(d,{type:r.mimeType});s.duree=Math.round((Date.now()-Date.parse(s.date))/1000);Object.assign(s,s.trace[0]||{},{type:'video'});try{await put(s)}catch{alert('Stockage plein : séquence non enregistrée')}show()};
 r.start(1000);timer=setTimeout(()=>{r.stop();chunk()},Math.max(1,+$('dur').value)*60000)}
-$('rec').onclick=async()=>{if(on){clearTimeout(timer);rec.stop();seg=null;stream.getTracks().forEach(t=>t.stop());on=false}else{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:$('cam').value,width:1280},audio:false})}catch(e){return alert('Caméra inaccessible : '+e.message)}
-$('v').srcObject=stream;$('v').play();on=true;chunk();navigator.wakeLock?.request('screen').catch(()=>{})}$('rec').textContent=on?'Arrêter l’enregistrement':'Démarrer l’enregistrement'};
+$('rec').onclick=async()=>{if(on){clearTimeout(timer);clearInterval(draw);rec.stop();seg=null;stream.getTracks().forEach(t=>t.stop());on=false}else{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:$('cam').value,width:1280},audio:false})}catch(e){return alert('Caméra inaccessible : '+e.message)}
+$('v').srcObject=stream;await $('v').play();paint();draw=setInterval(paint,40);out=cv.captureStream(25);on=true;chunk();navigator.wakeLock?.request('screen').catch(()=>{})}$('rec').textContent=on?'Arrêter l’enregistrement':'Démarrer l’enregistrement'};
 for(const t of ['Nid-de-poule','Chaussée','Signalisation','Visibilité','Végétation','Accident','Obstacle','Aménagement','Autre']){const b=document.createElement('button');b.textContent=t;b.onclick=async()=>{if(!pos)return alert('Pas encore de position GPS');await put({id:'EVT_'+Date.now(),type:t,date:new Date().toISOString(),video:seg?.id||'',...pos,...ref});navigator.vibrate?.(150);show()};$('ev').append(b)}
 function dl(blob,n){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e4)}
 const meta=({blob,trace,...o})=>o;
