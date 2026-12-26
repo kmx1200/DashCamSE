@@ -1,0 +1,69 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DASHCAM SE</title><link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<style>
+body{margin:0;padding:env(safe-area-inset-top) 10px 30px;background:#14202b;color:#eef2f4;font:16px system-ui,sans-serif}
+video,#map{width:100%;border-radius:6px;background:#000}video{max-height:34vh}#map{height:34vh}
+#borne{background:#fff;color:#111;border-radius:60px 60px 6px 6px;overflow:hidden;text-align:center;margin:10px 0}
+#rd{background:#ffd200;font:800 30px system-ui;padding:10px}#pr{font:800 40px system-ui}#src{padding:4px 8px 8px;font-size:14px}
+button,select,input{font:inherit;padding:12px;border-radius:6px;border:0;margin:3px 0}button{background:#e4e9ec;font-weight:600}
+#rec{background:#d62828;color:#fff;width:100%;font-size:22px;padding:18px}.g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+li{margin:8px 0;border-bottom:1px solid #456;padding-bottom:6px}ul{padding:0;list-style:none}
+</style>
+<video id="v" muted playsinline></video>
+<div id="borne"><div id="rd">—</div><div id="pr">PR —</div><div id="src">En attente du GPS</div></div>
+<button id="rec">Démarrer l’enregistrement</button>
+<p>Séquences de <input id="dur" type="number" min="1" value="3" style="width:4em"> min · caméra <select id="cam"><option value="environment">arrière</option><option value="user">avant</option></select></p>
+<div class="g" id="ev"></div><p id="st"></p><div id="map"></div>
+<h2>Vidéos et événements</h2><input id="q" placeholder="Route, PR, date, événement" style="width:92%">
+<p><button id="gj">Exporter GeoJSON</button> <button id="csv">Exporter CSV</button></p><ul id="list"></ul>
+<script>
+const $=i=>document.getElementById(i),K=111200,X=c=>[c[0]*75000,c[1]*K];
+let L_=[],pos=null,ref={source:'GPS SEUL'},lastAxe,db,stream,rec,seg,timer,on=false,ignT=0,ignP=null,trace=[];
+function proj(p,l){let b={d:1e9},s=0;p=X(p);for(let i=1;i<l.length;i++){let a=X(l[i-1]),c=X(l[i]),dx=c[0]-a[0],dy=c[1]-a[1],n=Math.hypot(dx,dy),t=n?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/n/n)):0,d=Math.hypot(a[0]+t*dx-p[0],a[1]+t*dy-p[1]);if(d<b.d)b={d,s:s+t*n,cap:(Math.atan2(dx,dy)*180/Math.PI+360)%360};s+=n}return b}
+async function load(){const [l,p]=await Promise.all(['lineaire.json','pr.json'].map(u=>fetch(u).then(r=>r.json())));
+for(const f of l.features){const g=f.geometry,parts=g.type=='LineString'?[g.coordinates]:g.coordinates;
+parts.forEach((c,i)=>{const xs=c.map(a=>a[0]),ys=c.map(a=>a[1]);L_.push({c,i,...f.properties,bb:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],
+pr:p.pr.filter(q=>q[2]==f.properties.axe).map(q=>({n:q[3],...proj(q,c)})).filter(q=>q.d<30).sort((a,b)=>a.s-b.s)})})}
+if(map)L.geoJSON(l,{style:{color:'#d62828',weight:3}}).addTo(map)}
+function local(p,h){let c=[];for(const l of L_){const [a,b,d,e]=l.bb;if(p[0]<a-.001||p[0]>d+.001||p[1]<b-.001||p[1]>e+.001)continue;const m=proj(p,l.c);if(m.d<30)c.push({l,...m,score:m.d-(l.axe==lastAxe?8:0)})}
+if(!c.length)return;c.sort((a,b)=>a.score-b.score);const m=c[0],l=m.l;lastAxe=l.axe;
+const a=l.pr.filter(q=>q.s<=m.s+1).pop();let pr=null,abs=null;
+if(a){pr=+a.n;abs=Math.round(Math.max(0,m.s-a.s))}else if(l.i==0){const [n,o]=l.deb.split('+').map(Number);pr=n;abs=Math.round(o+m.s)}
+let sens='indéterminé';if(h!=null){const e=Math.abs((h-m.cap+540)%360-180);if(e<60)sens='croissant';if(e>120)sens='décroissant'}
+const doute=c.some(o=>o.l.axe!=l.axe&&o.d<m.d+8);
+return{source:'RÉFÉRENTIEL DÉPARTEMENTAL',dept:l.axe.split(' ')[0],route:l.axe.split(' ')[1],pr,abs,sens,site:l.site,ecart:Math.round(m.d),confiance:doute?'faible':m.d<12?'bonne':'moyenne'}}
+async function ign(p){if(Date.now()-ignT<5000)return;ignT=Date.now();const d=.0004;
+try{const j=await(await fetch(`https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:troncon_de_route&OUTPUTFORMAT=application/json&SRSNAME=CRS:84&COUNT=30&BBOX=${p[0]-d},${p[1]-d},${p[0]+d},${p[1]+d},CRS:84`)).json();
+let best;for(const f of j.features){const g=f.geometry;for(const c of g.type=='LineString'?[g.coordinates]:g.coordinates){const m=proj(p,c);if(m.d<30&&(!best||m.d<best.d))best={d:m.d,f}}}
+ignP=best&&{p,r:{source:'IGN',route:best.f.properties.cpx_numero||best.f.properties.nom_collaboratif_gauche||best.f.properties.nature,id_ign:best.f.properties.cleabs,nature:best.f.properties.nature,ecart:Math.round(best.d)}}}catch{ignP=null}}
+function gps(g){const c=g.coords,p=[c.longitude,c.latitude];pos={lon:p[0],lat:p[1],alt:c.altitude,vit:c.speed,cap:c.heading,precision:Math.round(c.accuracy),t:new Date(g.timestamp).toISOString()};
+if(c.accuracy>25)ref={source:'GPS SEUL',motif:'précision insuffisante'};else{ref=local(p,c.speed>1.5?c.heading:null);if(!ref){ign(p);ref=ignP&&Math.hypot((p[0]-ignP.p[0])*75000,(p[1]-ignP.p[1])*K)<40?ignP.r:{source:'GPS SEUL',motif:'référencement routier indisponible'}}}
+$('rd').textContent=ref.route?(ref.dept?ref.dept+' · ':'')+ref.route:'GPS';$('pr').textContent=ref.pr!=null?`PR ${ref.pr} + ${ref.abs} m`:'PR non déterminable';
+$('src').textContent=`${ref.source} · précision ${pos.precision} m${ref.sens?' · sens '+ref.sens:''}${ref.confiance?' · confiance '+ref.confiance:''}`;
+if(seg)seg.trace.push({...pos,...ref});if(map){me.setLatLng([p[1],p[0]]);map.setView([p[1],p[0]],Math.max(map.getZoom(),15))}}
+const tx=(m,f)=>new Promise((ok,ko)=>{const t=db.transaction('d',m),r=f(t.objectStore('d'));t.oncomplete=()=>ok(r.result);t.onabort=()=>ko(t.error)});
+const all=()=>tx('readonly',s=>s.getAll()),put=o=>tx('readwrite',s=>s.put(o));
+function chunk(){const s=seg={id:'VID_'+new Date().toISOString().replace(/\D/g,'').slice(0,14),type:'video',date:new Date().toISOString(),trace:pos?[{...pos,...ref}]:[]},d=[];
+const r=rec=new MediaRecorder(stream,{videoBitsPerSecond:2500000});r.ondataavailable=e=>d.push(e.data);
+r.onstop=async()=>{s.blob=new Blob(d,{type:r.mimeType});s.duree=Math.round((Date.now()-Date.parse(s.date))/1000);Object.assign(s,s.trace[0]||{},{type:'video'});try{await put(s)}catch{alert('Stockage plein : séquence non enregistrée')}show()};
+r.start(1000);timer=setTimeout(()=>{r.stop();chunk()},Math.max(1,+$('dur').value)*60000)}
+$('rec').onclick=async()=>{if(on){clearTimeout(timer);rec.stop();seg=null;stream.getTracks().forEach(t=>t.stop());on=false}else{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:$('cam').value,width:1280},audio:false})}catch(e){return alert('Caméra inaccessible : '+e.message)}
+$('v').srcObject=stream;$('v').play();on=true;chunk();navigator.wakeLock?.request('screen').catch(()=>{})}$('rec').textContent=on?'Arrêter l’enregistrement':'Démarrer l’enregistrement'};
+for(const t of ['Nid-de-poule','Chaussée','Signalisation','Visibilité','Végétation','Accident','Obstacle','Aménagement','Autre']){const b=document.createElement('button');b.textContent=t;b.onclick=async()=>{if(!pos)return alert('Pas encore de position GPS');await put({id:'EVT_'+Date.now(),type:t,date:new Date().toISOString(),video:seg?.id||'',...pos,...ref});navigator.vibrate?.(150);show()};$('ev').append(b)}
+function dl(blob,n){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e4)}
+const meta=({blob,trace,...o})=>o;
+$('gj').onclick=async()=>{const f=[];for(const o of await all()){if(o.lon!=null)f.push({type:'Feature',properties:meta(o),geometry:{type:'Point',coordinates:[o.lon,o.lat]}});if(o.trace?.length>1)f.push({type:'Feature',properties:{id_video:o.id},geometry:{type:'LineString',coordinates:o.trace.map(p=>[p.lon,p.lat])}})}dl(new Blob([JSON.stringify({type:'FeatureCollection',features:f})]),'dashcam_se.geojson')};
+$('csv').onclick=async()=>{const k='id type date video duree source dept route pr abs sens confiance lat lon precision'.split(' ');dl(new Blob(['\ufeff'+[k,...(await all()).map(o=>k.map(x=>o[x]??''))].map(r=>r.join(';')).join('\n')]),'dashcam_se.csv')};
+async function show(){const q=$('q').value.toLowerCase();$('list').textContent='';let n=0,e=0;for(const o of (await all()).reverse()){o.type=='video'?n++:e++;
+const txt=`${o.type} · ${new Date(o.date).toLocaleString('fr')} · ${o.route||'GPS'} ${o.pr!=null?'PR '+o.pr+'+'+o.abs:''}`;if(!txt.toLowerCase().includes(q))continue;
+const li=document.createElement('li');li.append(txt,document.createElement('br'));const add=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;li.append(b,' ')};
+if(o.blob){add('Lire',()=>{if(on)return;$('v').srcObject=null;$('v').src=URL.createObjectURL(o.blob);$('v').controls=true;$('v').play();scrollTo(0,0)});add('Télécharger',()=>dl(o.blob,o.id+(o.blob.type.includes('mp4')?'.mp4':'.webm')))}
+add('Supprimer',async()=>{if(confirm('Supprimer définitivement ?')){await tx('readwrite',s=>s.delete(o.id));show()}});$('list').append(li)}
+const s=await navigator.storage?.estimate();$('st').textContent=`${n} vidéo(s), ${e} événement(s)${s?', '+((s.quota-s.usage)/1e9).toFixed(1)+' Go libres':''}`}
+$('q').oninput=show;
+let map,me;if(window.L){map=L.map('map').setView([47.75,-2.5],10);L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png',{attribution:'IGN'}).addTo(map);me=L.circleMarker([47.75,-2.5],{radius:8}).addTo(map)}
+const o=indexedDB.open('dashcam-se',1);o.onupgradeneeded=()=>o.result.createObjectStore('d',{keyPath:'id'});o.onsuccess=()=>{db=o.result;show()};
+load().then(()=>navigator.geolocation.watchPosition(gps,e=>$('src').textContent='GPS : '+e.message,{enableHighAccuracy:true,maximumAge:1000})).catch(()=>$('src').textContent='Référentiel illisible');
+navigator.serviceWorker?.register('sw.js');navigator.storage?.persist?.();
+</script></html>
