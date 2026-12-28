@@ -18,7 +18,7 @@ li{margin:8px 0;border-bottom:1px solid #456;padding-bottom:6px}ul{padding:0;lis
 <div id="borne"><div id="rd">—</div><div id="pr">PR —</div><div id="src">En attente du GPS</div></div>
 <button id="rec">Démarrer l’enregistrement</button>
 <p>Séquences de <input id="dur" type="number" min="1" value="3" style="width:4em"> min · caméra <select id="cam"><option value="environment">arrière</option><option value="user">avant</option></select> · qualité <select id="qual"><option value="720">720p</option><option value="1080">1080p</option></select></p>
-<div class="g" id="ev"></div></div></div><p id="st"></p><div id="map"></div>
+<div class="g" id="ev"></div></div></div><p id="st"></p><input id="cap" type="file" accept="image/*" capture="environment" hidden><div id="map"></div>
 <h2>Vidéos et événements</h2><input id="q" placeholder="Route, PR, date, événement" style="width:92%">
 <p><button id="gj">Exporter GeoJSON</button> <button id="csv">Exporter CSV</button></p><ul id="list"></ul>
 <script>
@@ -59,15 +59,18 @@ r.onstop=async()=>{s.blob=new Blob(d,{type:r.mimeType});s.duree=Math.round((Date
 r.start(1000);timer=setTimeout(()=>{r.stop();chunk()},Math.max(1,+$('dur').value)*60000)}
 $('rec').onclick=async()=>{if(on){clearTimeout(timer);clearInterval(draw);rec.stop();seg=null;stream.getTracks().forEach(t=>t.stop());on=false}else{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:$('cam').value,width:{ideal:$('qual').value=='1080'?1920:1280},height:{ideal:+$('qual').value}},audio:false})}catch(e){return alert('Caméra inaccessible : '+e.message)}
 $('v').srcObject=stream;await $('v').play();paint();draw=setInterval(paint,40);out=cv.captureStream(25);on=true;chunk();navigator.wakeLock?.request('screen').catch(()=>{})}$('qual').disabled=$('cam').disabled=on;$('rec').textContent=on?'Arrêter l’enregistrement':'Démarrer l’enregistrement'};
-for(const t of ['Nid-de-poule','Chaussée','Signalisation','Visibilité','Végétation','Accident','Obstacle','Aménagement','Autre']){const b=document.createElement('button');b.textContent=t;b.onclick=async()=>{if(!pos)return alert('Pas encore de position GPS');await put({id:'EVT_'+Date.now(),type:t,date:new Date().toISOString(),video:seg?.id||'',...pos,...ref});navigator.vibrate?.(150);show()};$('ev').append(b)}
+for(const t of ['Nid-de-poule','Chaussée','Signalisation','Visibilité','Végétation','Accident','Obstacle','Aménagement','Autre']){const b=document.createElement('button');b.textContent=t;b.onclick=async()=>{if(!pos)return alert('Pas encore de position GPS');const o={id:'EVT_'+Date.now(),type:t,date:new Date().toISOString(),video:seg?.id||'',...pos,...ref};navigator.vibrate?.(150);
+const photo=await new Promise(ok=>{if(on){paint();cv.toBlob(ok,'image/jpeg',.85)}else{put(o);const c=$('cap');c.value='';c.onchange=()=>ok(c.files[0]);c.oncancel=()=>ok(null);c.click()}});
+if(photo){o.photo=photo;o.fichier_photo=o.id+'.jpg'}try{await put(o)}catch{alert('Stockage plein : signalement non enregistré')}show()};$('ev').append(b)}
 function dl(blob,n){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e4)}
-const meta=({blob,trace,...o})=>o;
+const meta=({blob,trace,photo,...o})=>o;
 $('gj').onclick=async()=>{const f=[];for(const o of await all()){if(o.lon!=null)f.push({type:'Feature',properties:meta(o),geometry:{type:'Point',coordinates:[o.lon,o.lat]}});if(o.trace?.length>1)f.push({type:'Feature',properties:{id_video:o.id},geometry:{type:'LineString',coordinates:o.trace.map(p=>[p.lon,p.lat])}})}dl(new Blob([JSON.stringify({type:'FeatureCollection',features:f})]),'dashcam_se.geojson')};
-$('csv').onclick=async()=>{const k='id type date video duree source dept route pr abs sens confiance lat lon precision'.split(' ');dl(new Blob(['\ufeff'+[k,...(await all()).map(o=>k.map(x=>o[x]??''))].map(r=>r.join(';')).join('\n')]),'dashcam_se.csv')};
+$('csv').onclick=async()=>{const k='id type date video fichier_photo duree source dept route pr abs sens confiance lat lon precision'.split(' ');dl(new Blob(['\ufeff'+[k,...(await all()).map(o=>k.map(x=>o[x]??''))].map(r=>r.join(';')).join('\n')]),'dashcam_se.csv')};
 async function show(){const q=$('q').value.toLowerCase();$('list').textContent='';let n=0,e=0;for(const o of (await all()).reverse()){o.type=='video'?n++:e++;
 const txt=`${o.type} · ${new Date(o.date).toLocaleString('fr')} · ${o.route||'GPS'} ${o.pr!=null?'PR '+o.pr+'+'+o.abs:''}`;if(!txt.toLowerCase().includes(q))continue;
 const li=document.createElement('li');li.append(txt,document.createElement('br'));const add=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;li.append(b,' ')};
 if(o.blob){add('Lire',()=>{if(on)return;$('v').srcObject=null;$('v').src=URL.createObjectURL(o.blob);$('v').controls=true;$('v').play();scrollTo(0,0)});add('Télécharger',()=>dl(o.blob,o.id+(o.blob.type.includes('mp4')?'.mp4':'.webm')))}
+if(o.photo){const m=new Image();m.src=URL.createObjectURL(o.photo);m.onload=()=>URL.revokeObjectURL(m.src);m.style='display:block;width:160px;margin:4px 0';li.append(m);add('Télécharger la photo',()=>dl(o.photo,o.fichier_photo))}
 add('Supprimer',async()=>{if(confirm('Supprimer définitivement ?')){await tx('readwrite',s=>s.delete(o.id));show()}});$('list').append(li)}
 const s=await navigator.storage?.estimate();$('st').textContent=`${n} vidéo(s), ${e} événement(s)${s?', '+((s.quota-s.usage)/1e9).toFixed(1)+' Go libres':''}`}
 $('q').oninput=show;
