@@ -9,12 +9,16 @@ video,#map{width:100%;border-radius:6px;background:#000}video{max-height:34vh}#m
 button,select,input{font:inherit;padding:12px;border-radius:6px;border:0;margin:3px 0}button{background:#e4e9ec;font-weight:600}
 #rec{background:#d62828;color:#fff;width:100%;font-size:22px;padding:18px}.g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
 li{margin:8px 0;border-bottom:1px solid #456;padding-bottom:6px}ul{padding:0;list-style:none}
+@media (orientation:landscape){#top{display:flex;gap:8px;height:calc(100vh - 12px);height:calc(100dvh - 12px);padding:6px 0}
+#top video{flex:1;min-width:0;max-height:none;height:100%;object-fit:contain}#side{width:38%;overflow:auto}
+#borne{margin:0 0 4px;border-radius:30px 30px 6px 6px}#rd{font-size:20px;padding:4px}#pr{font-size:24px}#src{font-size:12px}
+#rec{font-size:18px;padding:10px}#side p{margin:4px 0}#ev button{font-size:13px;padding:10px 2px;overflow:hidden}}
 </style>
-<video id="v" muted playsinline></video>
+<div id="top"><video id="v" muted playsinline></video><div id="side">
 <div id="borne"><div id="rd">—</div><div id="pr">PR —</div><div id="src">En attente du GPS</div></div>
 <button id="rec">Démarrer l’enregistrement</button>
 <p>Séquences de <input id="dur" type="number" min="1" value="3" style="width:4em"> min · caméra <select id="cam"><option value="environment">arrière</option><option value="user">avant</option></select></p>
-<div class="g" id="ev"></div><p id="st"></p><div id="map"></div>
+<div class="g" id="ev"></div></div></div><p id="st"></p><div id="map"></div>
 <h2>Vidéos et événements</h2><input id="q" placeholder="Route, PR, date, événement" style="width:92%">
 <p><button id="gj">Exporter GeoJSON</button> <button id="csv">Exporter CSV</button></p><ul id="list"></ul>
 <script>
@@ -45,7 +49,7 @@ if(seg)seg.trace.push({...pos,...ref});if(map){me.setLatLng([p[1],p[0]]);map.set
 const tx=(m,f)=>new Promise((ok,ko)=>{const t=db.transaction('d',m),r=f(t.objectStore('d'));t.oncomplete=()=>ok(r.result);t.onabort=()=>ko(t.error)});
 const all=()=>tx('readonly',s=>s.getAll()),put=o=>tx('readwrite',s=>s.put(o));
 const cv=document.createElement('canvas'),g=cv.getContext('2d');let out,draw;
-function paint(){const v=$('v'),w=v.videoWidth,h=v.videoHeight;if(!w)return;if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}g.drawImage(v,0,0,w,h);
+function paint(){const v=$('v'),w=v.videoWidth,h=v.videoHeight;if(!w)return;if(cv.width!=w||cv.height!=h){const cut=on&&rec?.state=='recording';if(cut){clearTimeout(timer);rec.stop()}cv.width=w;cv.height=h;if(cut)chunk()}g.drawImage(v,0,0,w,h);
 const f=Math.round(Math.min(w,h)/28);g.font='600 '+f+'px system-ui';g.fillStyle='rgba(0,0,0,.6)';g.fillRect(0,h-f*3,w,f*3);g.fillStyle='#fff';
 const lieu=ref.route?(ref.dept?ref.dept+' ':'IGN ')+ref.route+(ref.pr!=null?'  PR '+ref.pr+' + '+ref.abs+' m':'')+(ref.sens?'  sens '+ref.sens:''):'Référencement routier indisponible';
 g.fillText(lieu,f/2,h-f*1.7,w-f);g.fillText(new Date().toLocaleString('fr')+(pos?'  '+pos.lat.toFixed(5)+', '+pos.lon.toFixed(5):''),f/2,h-f*.5,w-f)}
