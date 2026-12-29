@@ -17,11 +17,14 @@ summary{background:#e4e9ec;color:#111;border-radius:6px;padding:12px;font-weight
 #side #map{flex:1;min-height:130px;height:auto}
 #borne{margin:0 0 4px;border-radius:30px 30px 6px 6px}#rd{font-size:18px;padding:3px}#pr{font-size:22px}#src{font-size:11px;padding:2px}
 #rec{font-size:17px;padding:8px}#side p{margin:2px 0}#side p button,#side select{padding:6px 10px}#dur{padding:6px}summary{padding:8px}#ev button{font-size:13px;padding:10px 2px;overflow:hidden}}
+#reg{display:flex;align-items:center;gap:5px;white-space:nowrap}#reg>*{margin:0}#reg button{width:36px;padding:6px 0}#dur{width:2.2em;padding:6px 0;text-align:center}#qual{margin-left:auto;padding:6px}
+@media (orientation:landscape){#borne{display:flex;flex-wrap:wrap;border-radius:12px 12px 6px 6px}#rd{font-size:16px;padding:4px 8px}#pr{flex:1;font-size:18px;padding:4px;align-self:center}#src{width:100%;padding:1px 4px 3px}
+#rec{font-size:16px;padding:7px;margin:2px 0}#side #reg{margin:2px 0;font-size:14px}#side #reg button{width:32px;padding:4px 0}#side #reg select,#side #dur{padding:4px}summary{padding:6px;margin:2px 0}}
 </style>
 <div id="top"><div id="view"><canvas id="cv"></canvas><video id="v" muted playsinline></video><div id="zoom"><button data-z="0.5">×0,5</button><button data-z="1" class="sel">×1</button><button data-z="2">×2</button></div></div><div id="side">
 <div id="borne"><div id="rd">—</div><div id="pr">PR —</div><div id="src">En attente du GPS</div></div>
 <button id="rec">Démarrer l’enregistrement</button>
-<p>Durée <button id="moins">−</button> <input id="dur" type="number" min="1" value="10" readonly style="width:3em;text-align:center"> <button id="plus">+</button> min · <select id="qual"><option value="720">720p</option><option value="1080">1080p</option></select></p>
+<p id="reg">Durée <button id="moins">−</button> <input id="dur" type="number" min="1" value="10" readonly > <button id="plus">+</button> min <select id="qual"><option value="720">720p</option><option value="1080">1080p</option></select></p>
 <details><summary>Signalements</summary><div class="g" id="ev"></div></details>
 <input id="cap" type="file" accept="image/*" capture="environment" hidden><div id="map"></div></div></div>
 <video id="play" controls playsinline hidden></video>
