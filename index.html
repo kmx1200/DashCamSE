@@ -21,7 +21,7 @@ summary{background:#e4e9ec;color:#111;border-radius:6px;padding:12px;font-weight
 @media (orientation:landscape){#borne{display:flex;flex-wrap:wrap;border-radius:12px 12px 6px 6px}#rd{font-size:16px;padding:4px 8px}#pr{flex:1;font-size:18px;padding:4px;align-self:center}#src{width:100%;padding:1px 4px 3px}
 #rec{font-size:16px;padding:7px;margin:2px 0}#side #reg{margin:2px 0;font-size:14px}#side #reg button{width:32px;padding:4px 0}#side #reg select,#side #dur{padding:4px}summary{padding:6px;margin:2px 0}}
 </style>
-<div id="top"><div id="view"><canvas id="cv"></canvas><video id="v" muted playsinline></video><div id="zoom"><button data-z="0.5">×0,5</button><button data-z="1" class="sel">×1</button><button data-z="2">×2</button> <button id="mix">+ Carte</button></div></div><div id="side">
+<div id="top"><div id="view"><canvas id="cv"></canvas><video id="v" muted playsinline></video><div id="zoom"><button data-z="1" class="sel">×1</button><button data-z="2">×2</button> <button id="mix">+ Carte</button></div></div><div id="side">
 <div id="borne"><div id="rd">—</div><div id="pr">PR —</div><div id="src">En attente du GPS</div></div>
 <button id="rec">Démarrer l’enregistrement</button>
 <p id="reg">Durée <button id="moins">−</button> <input id="dur" type="number" min="1" value="10" readonly > <button id="plus">+</button> min <select id="qual"><option value="720">720p</option><option value="1080">1080p</option></select></p>
@@ -86,7 +86,6 @@ function closeCam(){clearInterval(draw);stream?.getTracks().forEach(t=>t.stop())
 function openCam(){return opening||=(async()=>{closeCam();try{const q=+$('qual').value;stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:q==1080?1920:1280},height:{ideal:q}},audio:false});
 $('v').srcObject=stream;await $('v').play();await setZoom(zoom);draw=setInterval(paint,40)}catch(e){closeCam();alert('Caméra inaccessible : '+e.message)}opening=null})()}
 async function setZoom(z){const t=stream?.getVideoTracks()[0];if(!t)return;const c=t.getCapabilities?.().zoom;
-document.querySelector('[data-z="0.5"]').disabled=!(c&&c.min<1);
 const hw=c&&z>=c.min&&z<=c.max;if(c)await t.applyConstraints({advanced:[{zoom:hw?z:Math.max(1,c.min)}]}).catch(()=>{});
 zoom=z;crop=!hw&&z>1?z:1;document.querySelectorAll('[data-z]').forEach(b=>b.className=+b.dataset.z==z?'sel':'')}
 document.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>setZoom(+b.dataset.z));
