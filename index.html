@@ -21,7 +21,7 @@ summary{background:#e4e9ec;color:#111;border-radius:6px;padding:12px;font-weight
 @media (orientation:landscape){#borne{display:flex;flex-wrap:wrap;border-radius:12px 12px 6px 6px}#rd{font-size:16px;padding:4px 8px}#pr{flex:1;font-size:18px;padding:4px;align-self:center}#src{width:100%;padding:1px 4px 3px}
 #rec{font-size:16px;padding:7px;margin:2px 0}#side #reg{margin:2px 0;font-size:14px}#side #reg button{width:32px;padding:4px 0}#side #reg select,#side #dur{padding:4px}summary{padding:6px;margin:2px 0}}
 </style>
-<div id="top"><div id="view"><canvas id="cv"></canvas><video id="v" muted playsinline></video><div id="zoom"><button data-z="0.5">×0,5</button><button data-z="1" class="sel">×1</button><button data-z="2">×2</button></div></div><div id="side">
+<div id="top"><div id="view"><canvas id="cv"></canvas><video id="v" muted playsinline></video><div id="zoom"><button data-z="0.5">×0,5</button><button data-z="1" class="sel">×1</button><button data-z="2">×2</button> <button id="mix">+ Carte</button></div></div><div id="side">
 <div id="borne"><div id="rd">—</div><div id="pr">PR —</div><div id="src">En attente du GPS</div></div>
 <button id="rec">Démarrer l’enregistrement</button>
 <p id="reg">Durée <button id="moins">−</button> <input id="dur" type="number" min="1" value="10" readonly > <button id="plus">+</button> min <select id="qual"><option value="720">720p</option><option value="1080">1080p</option></select></p>
@@ -55,14 +55,28 @@ function gps(g){const c=g.coords,p=[c.longitude,c.latitude];pos={lon:p[0],lat:p[
 if(c.accuracy>25)ref={source:'GPS SEUL',motif:'précision insuffisante'};else{ref=local(p,c.speed>1.5?c.heading:null);if(!ref){ign(p);ref=ignP&&Math.hypot((p[0]-ignP.p[0])*75000,(p[1]-ignP.p[1])*K)<40?ignP.r:{source:'GPS SEUL',motif:'référencement routier indisponible'}}}
 $('rd').textContent=ref.route?(ref.dept?ref.dept+' · ':'')+ref.route:'GPS';$('pr').textContent=ref.pr!=null?`PR ${ref.pr} + ${ref.abs} m`:'PR non déterminable';
 $('src').textContent=`${ref.source} · précision ${pos.precision} m${ref.sens?' · sens '+ref.sens:''}${ref.confiance?' · confiance '+ref.confiance:''}`;
-if(seg)seg.trace.push({...pos,...ref});if(map){me.setLatLng([p[1],p[0]]);map.setView([p[1],p[0]],Math.max(map.getZoom(),15))}}
+if(seg)seg.trace.push({...pos,...ref});if(on&&c.accuracy<=50)trace.push(p);if(map){me.setLatLng([p[1],p[0]]);map.setView([p[1],p[0]],Math.max(map.getZoom(),15))}}
 const tx=(m,f)=>new Promise((ok,ko)=>{const t=db.transaction('d',m),r=f(t.objectStore('d'));t.oncomplete=()=>ok(r.result);t.onabort=()=>ko(t.error)});
 const all=()=>tx('readonly',s=>s.getAll()),put=o=>tx('readwrite',s=>s.put(o));
 const cv=$('cv'),g=cv.getContext('2d');let out,draw;
 function paint(){const v=$('v'),w=v.videoWidth,h=v.videoHeight;if(!w)return;if(cv.width!=w||cv.height!=h){const cut=on&&rec?.state=='recording';if(cut){clearTimeout(timer);rec.stop()}cv.width=w;cv.height=h;if(cut)chunk()}g.drawImage(v,w*(1-1/crop)/2,h*(1-1/crop)/2,w/crop,h/crop,0,0,w,h);
 const f=Math.round(Math.min(w,h)/28);g.font='600 '+f+'px system-ui';g.fillStyle='rgba(0,0,0,.6)';g.fillRect(0,h-f*3,w,f*3);g.fillStyle='#fff';
 const lieu=ref.route?(ref.dept?ref.dept+' ':'IGN ')+ref.route+(ref.pr!=null?'  PR '+ref.pr+' + '+ref.abs+' m':'')+(ref.sens?'  sens '+ref.sens:''):'Référencement routier indisponible';
-g.fillText(lieu,f/2,h-f*1.7,w-f);g.fillText(new Date().toLocaleString('fr')+(pos?'  '+pos.lat.toFixed(5)+', '+pos.lon.toFixed(5):''),f/2,h-f*.5,w-f)}
+g.fillText(lieu,f/2,h-f*1.7,w-f);g.fillText(new Date().toLocaleString('fr')+(pos?'  '+pos.lat.toFixed(5)+', '+pos.lon.toFixed(5):''),f/2,h-f*.5,w-f);if(mix&&on)compose()}
+const mx=document.createElement('canvas'),m=mx.getContext('2d'),tiles=new Map();let mix=false;
+const merc=(lon,lat)=>{const n=256*65536,r=lat*Math.PI/180;return[(lon+180)/360*n,(1-Math.asinh(Math.tan(r))/Math.PI)/2*n]};
+function tile(x,y){const k=x+'/'+y;let i=tiles.get(k);if(!i){if(tiles.size>150)tiles.clear();i=new Image();i.crossOrigin='anonymous';i.src=`https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX=16&TILEROW=${y}&TILECOL=${x}&FORMAT=image/png&v=1`;tiles.set(k,i)}return i}
+function compose(){const W=mx.width,H=mx.height,u=H/720,L=Math.round(W*.62),x=L+8*u,w=W-x-8*u;m.fillStyle='#14202b';m.fillRect(0,0,W,H);
+const k=Math.min(L/cv.width,H/cv.height);m.drawImage(cv,(L-cv.width*k)/2,(H-cv.height*k)/2,cv.width*k,cv.height*k);
+m.fillStyle='#fff';m.fillRect(x,8*u,w,120*u);m.fillStyle='#ffd200';m.fillRect(x,8*u,w,48*u);m.textAlign='center';m.fillStyle='#111';
+const t=(txt,y,f)=>{m.font='700 '+f*u+'px system-ui';m.fillText(txt,x+w/2,y*u,w-12*u)};
+t(ref.route?(ref.dept?ref.dept+' · ':'IGN · ')+ref.route:'GPS',43,30);t(ref.pr!=null?`PR ${ref.pr} + ${ref.abs} m`:'PR non déterminable',95,34);t(ref.source+(pos?' · précision '+pos.precision+' m':''),119,16);
+const top=136*u,h=H-top-8*u;m.save();m.beginPath();m.rect(x,top,w,h);m.clip();m.fillStyle='#dfe5e2';m.fillRect(x,top,w,h);
+if(pos){const c=merc(pos.lon,pos.lat),z=1.3*u,cx=x+w/2,cy=top+h/2,P=p=>[cx+(p[0]-c[0])*z,cy+(p[1]-c[1])*z];
+for(let i=Math.floor((c[0]-w/2/z)/256);i<=(c[0]+w/2/z)/256;i++)for(let j=Math.floor((c[1]-h/2/z)/256);j<=(c[1]+h/2/z)/256;j++){const im=tile(i,j);if(im.complete&&im.naturalWidth){const q=P([i*256,j*256]);m.drawImage(im,q[0],q[1],256*z+1,256*z+1)}}
+m.strokeStyle='#d62828';m.lineWidth=6*u;m.lineJoin=m.lineCap='round';m.beginPath();trace.forEach((p,n)=>{const q=P(merc(...p));n?m.lineTo(...q):m.moveTo(...q)});m.stroke();
+m.fillStyle='#1d6fe0';m.strokeStyle='#fff';m.lineWidth=3*u;m.beginPath();m.arc(cx,cy,10*u,0,7);m.fill();m.stroke();
+m.fillStyle='#111';m.font=13*u+'px system-ui';m.textAlign='right';m.fillText('© IGN',x+w-6*u,top+h-6*u)}m.restore()}
 function chunk(){const s=seg={id:'VID_'+new Date().toISOString().replace(/\D/g,'').slice(0,14),type:'video',date:new Date().toISOString(),trace:pos?[{...pos,...ref}]:[]},d=[];
 const r=rec=new MediaRecorder(out,{...(MediaRecorder.isTypeSupported('video/mp4;codecs=avc1')&&{mimeType:'video/mp4;codecs=avc1'}),videoBitsPerSecond:$('qual').value=='1080'?6000000:2500000});r.ondataavailable=e=>d.push(e.data);
 r.onstop=async()=>{s.blob=new Blob(d,{type:r.mimeType});s.duree=Math.round((Date.now()-Date.parse(s.date))/1000);Object.assign(s,s.trace[0]||{},{type:'video'});try{await put(s)}catch{alert('Stockage plein : séquence non enregistrée')}show()};
@@ -77,8 +91,8 @@ const hw=c&&z>=c.min&&z<=c.max;if(c)await t.applyConstraints({advanced:[{zoom:hw
 zoom=z;crop=!hw&&z>1?z:1;document.querySelectorAll('[data-z]').forEach(b=>b.className=+b.dataset.z==z?'sel':'')}
 document.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>setZoom(+b.dataset.z));
 $('moins').onclick=()=>$('dur').value=Math.max(1,+$('dur').value-1);$('plus').onclick=()=>$('dur').value=Math.min(30,+$('dur').value+1);
-$('rec').onclick=async()=>{if(on){clearTimeout(timer);rec.stop();seg=null;on=false}else{if(!stream)await openCam();if(!stream)return;paint();out=cv.captureStream(25);on=true;chunk();navigator.wakeLock?.request('screen').catch(()=>{})}
-$('qual').disabled=on;$('rec').textContent=on?'Arrêter l’enregistrement':'Démarrer l’enregistrement'};
+$('rec').onclick=async()=>{if(on){clearTimeout(timer);rec.stop();seg=null;on=false}else{if(!stream)await openCam();if(!stream)return;paint();trace=pos?[[pos.lon,pos.lat]]:[];if(mix){const q=+$('qual').value;mx.width=q*16/9;mx.height=q;compose()}out=(mix?mx:cv).captureStream(25);on=true;chunk();navigator.wakeLock?.request('screen').catch(()=>{})}
+$('qual').disabled=$('mix').disabled=on;$('rec').textContent=on?'Arrêter l’enregistrement':'Démarrer l’enregistrement'};
 document.onvisibilitychange=()=>{if(on){if(!document.hidden)navigator.wakeLock?.request('screen').catch(()=>{})}else document.hidden?closeCam():openCam()};
 for(const t of ['Nid-de-poule','Chaussée','Signalisation','Visibilité','Végétation','Accident','Obstacle','Aménagement','Autre']){const b=document.createElement('button');b.textContent=t;b.onclick=async()=>{if(!pos)return alert('Pas encore de position GPS');const o={id:'EVT_'+Date.now(),type:t,date:new Date().toISOString(),video:seg?.id||'',...pos,...ref};navigator.vibrate?.(150);
 const photo=await new Promise(ok=>{if(stream){paint();cv.toBlob(ok,'image/jpeg',.85)}else{put(o);const c=$('cap');c.value='';c.onchange=()=>ok(c.files[0]);c.oncancel=()=>ok(null);c.click()}});
@@ -99,6 +113,8 @@ let map,me;if(window.L){map=L.map('map').setView([47.75,-2.5],10);L.tileLayer('h
 const o=indexedDB.open('dashcam-se',1);o.onupgradeneeded=()=>o.result.createObjectStore('d',{keyPath:'id'});o.onsuccess=()=>{db=o.result;show()};
 try{$('qual').value=localStorage.getItem('qual')||'720'}catch{}$('qual').onchange=()=>{try{localStorage.setItem('qual',$('qual').value)}catch{};openCam()};
 if(map)new ResizeObserver(()=>map.invalidateSize()).observe($('map'));openCam();
+const showMix=()=>$('mix').className=mix?'sel':'';try{mix=localStorage.getItem('mix')=='1'}catch{}showMix();
+$('mix').onclick=()=>{mix=!mix;showMix();try{localStorage.setItem('mix',mix?'1':'0')}catch{}};
 load().then(()=>navigator.geolocation.watchPosition(gps,e=>$('src').textContent='GPS : '+e.message,{enableHighAccuracy:true,maximumAge:1000})).catch(()=>$('src').textContent='Référentiel illisible');
 navigator.serviceWorker?.register('sw.js');navigator.storage?.persist?.();
 </script></html>
